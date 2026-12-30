@@ -9,19 +9,21 @@
 
 ## 功能
 
-DSH 主题用一组 body 级 CSS 变量绘制所有滚动条：
+DSH 0.4 主题用 body 级 CSS 变量绘制所有 WebKit 滚动条：
 
 ```css
 body { --dsh-scrollbar-width: 5px; }
 ::-webkit-scrollbar { width: var(--dsh-scrollbar-width); }
 ```
 
-本插件把 `--dsh-scrollbar-width` 写成 `<body>` 的内联自定义属性，因此会话区、侧边栏、菜单、弹窗等所有使用官方滚动条样式的位置会一起加粗；关闭插件时移除内联属性，立即恢复官方宽度。插件不替换官方样式表，也不改官方组件。
+本插件把 `--dsh-scrollbar-width` 写成 `<html>` 与 `<body>` 的内联自定义属性，因此会话区、侧边栏、菜单、弹窗以及根元素自身的滚动条会一起加粗；关闭插件时移除内联属性，立即恢复官方宽度。插件不替换官方样式表，也不改官方组件。
+
+对于不支持 `::-webkit-scrollbar` 的引擎（例如 Firefox），主题会改走标准 `scrollbar-width`。插件在同一 `@supports not selector(::-webkit-scrollbar)` 门控下追加一条规则：所选宽度大于官方默认 5px 时用 `auto`（引擎常规滚动条，比主题的 `thin` 更粗），4–5px 仍用 `thin`。该规则在 Chromium 中不生效，桌面端仍按精确像素加粗。
 
 ## 安装
 
 1. 客户端左侧 **插件** 页 → **添加插件**；
-2. 填 `dsh-client-ui-thick-scrollbar@1.0.0`（或选择本地源码目录）；
+2. 填 `dsh-client-ui-thick-scrollbar`（或选择本地源码目录）；
 3. **安装** → **立即启用**；若提示「改动在下次启动生效」，重启客户端；
 4. 卡片显示 **已启用 / 已挂载** 即生效。
 
@@ -48,12 +50,13 @@ dsh-client-ui-thick-scrollbar.settings.v1
 
 - 加粗的是滚动条轨道宽度（滑块与轨道一起变宽），沿用官方主题的滑块颜色、圆角与 hover 变色。
 - 横向滚动条使用同一个变量，因此一起变粗。
+- Electron / Chromium 走 `::-webkit-scrollbar` 路径，得到精确的 4–20px；不支持该伪元素、走标准 `scrollbar-width` 的引擎只能用关键字（`auto` / `thin`），无法精确到像素。
 - 组件显式隐藏自己的滚动条时（例如标签条的 `scrollbar-width: none`）仍保持隐藏。
-- 插件只改一个 CSS 变量：没有 Host 服务、没有网络请求、不写文件。
+- 插件只改一个 CSS 变量并注入一小段带门控的样式规则：没有 Host 服务、没有网络请求、不写文件。
 
 ## 兼容性
 
-目标客户端 **0.2.1-rc.2**。插件只依赖主题的 `--dsh-scrollbar-width` 约定；如果客户端后续改掉这个变量名，插件会静默失效，不会破坏界面。
+目标客户端 **0.4.0-rc.2**，`engines.dsh` 声明为 `^0.4.0-rc.2`（0.4.x 系列）。已在 0.4.0-rc.2 上核对插件依赖的契约：`plugins.bundle.config` 插槽与 `locale` 绑定、主题的 `--dsh-scrollbar-width` 变量（`::-webkit-scrollbar` 的宽高读取与插件页宽度对齐共用）、表单引用的 `--dsw-alias-*` 主题变量，以及 `window.__ModuleLoader__.load` 客户端模块格式。如果客户端后续改掉这些契约，插件会静默失效或退回默认宽度，不会破坏界面。
 
 ## 开发
 

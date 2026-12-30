@@ -8,12 +8,14 @@
  * for exactly those seams, then checks:
  *
  *   - the module registers under the package name and asks for slots + locale;
- *   - the saved width is clamped, applied to <body>, and survives damaged
- *     localStorage;
+ *   - the saved width is clamped, applied to <html> and <body>, and survives
+ *     damaged localStorage;
+ *   - the gated native scrollbar-width fallback follows the chosen width and
+ *     only asks for the standard keyword values;
  *   - the Plugins-page form registers under `plugins.bundle.config` with this
  *     package name as the key, renders its controls and summary;
  *   - saving/resetting through the form updates the body property and storage;
- *   - teardown removes the body override and the injected stylesheet.
+ *   - teardown removes both overrides and the injected stylesheet.
  *
  * It cannot render React and it cannot prove the desktop shell boots with the
  * bundle; those two are documented as unverified in README.md.
@@ -84,9 +86,11 @@ function makeElement(tagName) {
 }
 
 function makeDocument() {
+  const documentElement = makeElement('html')
   const head = makeElement('head')
   const body = makeElement('body')
   return {
+    documentElement,
     head,
     body,
     createElement(tagName) {
@@ -239,6 +243,20 @@ function widthOf(document) {
   return document.body.style.getPropertyValue(WIDTH_VAR)
 }
 
+function rootWidthOf(document) {
+  return document.documentElement.style.getPropertyValue(WIDTH_VAR)
+}
+
+function styleTextOf(document) {
+  return document.head.children
+    .filter((child) => child.tagName === 'STYLE')
+    .map((child) => child.textContent)
+    .join('\n')
+}
+
+const NATIVE_THIN = '@supports not selector(::-webkit-scrollbar){body,body *{scrollbar-width:thin}}'
+const NATIVE_AUTO = '@supports not selector(::-webkit-scrollbar){body,body *{scrollbar-width:auto}}'
+
 function formOf(registrations) {
   assert.equal(registrations.length, 1, 'exactly one bundle-config registration')
   const registration = registrations[0]
@@ -250,21 +268,30 @@ function formOf(registrations) {
 
 check('manifest is a bundle with a browser half', () => {
   assert.equal(manifest.name, PKG)
+  assert.equal(manifest.version, '1.0.1')
+  assert.equal(manifest.engines.dsh, '^0.4.0-rc.2', 'only the verified 0.4.x line is declared')
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
   assert.equal(manifest.dsh.client.platform, 'web')
   assert.equal(manifest.dsh.client.immediately, true)
   assert.ok(manifest.exports['./client'])
+  assert.ok(manifest.exports['./icon'], 'icon must be exported for plugin metadata')
+  assert.ok(manifest.exports['./locale/*.json'], 'locale wildcard must be exported for plugin metadata')
 })
 
-check('default width applies to <body> as 8px', () => {
+check('default width applies to <html> and <body> as 8px', () => {
   const booted = boot()
   assert.deepEqual(Array.from(booted.module.inject), ['slots', 'locale'])
   assert.equal(widthOf(booted.document), '8px')
+  assert.equal(rootWidthOf(booted.document), '8px')
 })
 
 check('saved width is restored and clamped', () => {
-  assert.equal(widthOf(boot('{"width":14}').document), '14px')
-  assert.equal(widthOf(boot('{"width":99}').document), '20px')
+  const saved = boot('{"width":14}').document
+  assert.equal(widthOf(saved), '14px')
+  assert.equal(rootWidthOf(saved), '14px')
+  const wide = boot('{"width":99}').document
+  assert.equal(widthOf(wide), '20px')
+  assert.equal(rootWidthOf(wide), '20px')
   assert.equal(widthOf(boot('{"width":1}').document), '4px')
   assert.equal(widthOf(boot('{"width":"10"}').document), '10px')
   assert.equal(widthOf(boot('not json').document), '8px')
@@ -277,13 +304,21 @@ check('legacy storage key migrates to the new key', () => {
   assert.equal(booted.localStorage.getItem(LEGACY_STORAGE_KEY), '{"width":12}')
 })
 
-check('stylesheet is injected once and tagged with the package', () => {
+check('stylesheet is injected once with form CSS and the gated native fallback', () => {
   const booted = boot()
   const styles = booted.document.head.children.filter((child) => child.tagName === 'STYLE')
   assert.equal(styles.length, 1)
   assert.equal(styles[0].dataset.plugin, PKG)
   assert.ok(styles[0].textContent.includes('[data-dsh-scrollbar-tuner-form]'))
   assert.ok(styles[0].textContent.includes('white-space:nowrap'))
+  assert.ok(styles[0].textContent.includes(NATIVE_AUTO), 'default 8px asks for the thicker native bar')
+})
+
+check('native fallback maps pixel widths to standard keywords', () => {
+  assert.ok(styleTextOf(boot('{"width":4}').document).includes(NATIVE_THIN), '4px keeps thin')
+  assert.ok(styleTextOf(boot('{"width":5}').document).includes(NATIVE_THIN), '5px keeps thin')
+  assert.ok(styleTextOf(boot('{"width":6}').document).includes(NATIVE_AUTO), '6px asks for auto')
+  assert.ok(styleTextOf(boot('{"width":20}').document).includes(NATIVE_AUTO), '20px asks for auto')
 })
 
 check('bundle-config form registers with localized zh/en dictionaries', () => {
@@ -328,8 +363,10 @@ check('form renders controls, current width and summary', () => {
 })
 
 check('reset writes the default back to storage and the document', () => {
-  const booted = boot('{"width":14}')
-  assert.equal(widthOf(booted.document), '14px')
+  const booted = boot('{"width":4}')
+  assert.equal(widthOf(booted.document), '4px')
+  assert.equal(rootWidthOf(booted.document), '4px')
+  assert.ok(styleTextOf(booted.document).includes(NATIVE_THIN))
   const Component = formOf(booted.registrations)
   const t = booted.ctx.locale.bind(NS)
   const page = Component({ t, view: 'page' })
@@ -337,10 +374,12 @@ check('reset writes the default back to storage and the document', () => {
   assert.ok(reset, 'reset button must render')
   reset.props.onClick()
   assert.equal(widthOf(booted.document), '8px')
+  assert.equal(rootWidthOf(booted.document), '8px')
   assert.equal(JSON.parse(booted.localStorage.getItem(STORAGE_KEY)).width, 8)
+  assert.ok(styleTextOf(booted.document).includes(NATIVE_AUTO), 'stylesheet must follow the new width')
 })
 
-check('teardown removes the override and the injected stylesheet', () => {
+check('teardown removes both overrides and the injected stylesheet', () => {
   const booted = boot()
   for (const effect of booted.effects.slice().reverse()) {
     try {
@@ -350,6 +389,7 @@ check('teardown removes the override and the injected stylesheet', () => {
     }
   }
   assert.equal(widthOf(booted.document), '', 'inline custom property must be removed')
+  assert.equal(rootWidthOf(booted.document), '', 'root inline custom property must be removed')
   assert.equal(
     booted.document.head.children.filter((child) => child.tagName === 'STYLE').length,
     0,

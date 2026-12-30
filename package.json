@@ -1,6 +1,6 @@
 {
   "name": "dsh-client-ui-thick-scrollbar",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Global scrollbar thickness tuner for the DeepSeek Harness client: widen every scrollbar and adjust the width from the plugin page. 全局加粗 DSH 客户端滚动条，可在插件页调节宽度。",
   "license": "MIT",
   "author": "Self-Identity",
@@ -16,7 +16,7 @@
   "main": "lib/index.js",
   "engines": {
     "node": ">=22.19.0",
-    "dsh": ">=0.2.1-rc.2 <0.3.0"
+    "dsh": "^0.4.0-rc.2"
   },
   "icon": "./icon.svg",
   "keywords": [
@@ -32,6 +32,8 @@
     "./client": "./lib/client.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
     "./locale/en.json": "./locale/en.json",
     "./locale/zh.json": "./locale/zh.json"
   },
@@ -42,6 +44,7 @@
     "cordis.patch.yml",
     "icon.svg",
     "README.md",
+    "README.en.md",
     "CHANGELOG.md",
     "LICENSE"
   ],
